@@ -51,7 +51,7 @@ td.k { color: var(--white); font-weight: 700; white-space: nowrap; }
   <p class="cap">THE TANTRI WINDOW: THE 22-SHRUTI STAR, THE TEENTAAL CYCLE AND THE TANPURA FLOWER ON TOP, THE CONTROLS BELOW, THE RAGA STRIP AT THE BOTTOM.</p>
   <p style="margin-top:3mm"><b>Three plug-ins.</b> <b>Tantri</b> is the stereo instrument. <b>Tantri Akasha</b> (ākāśa, "space", the element that carries sound) is the same instrument placed in space: sitar, tabla and tanpura become Ambisonic sources that you place and set moving. <b>Tantri Akasha FX</b> is that as an effect: whatever comes in becomes a fourth source in the space and sets the sitar's sympathetic strings ringing.</p>
   <p>Tantri (तन्त्री, "the stringed one") is a polyphonic MIDI instrument containing three classical Hindustani instruments. None of them uses samples, and none of them is tuned to twelve-tone equal temperament. Every pitch is a frequency for <b>Sa</b> that you choose in hertz, multiplied by a ratio from the chosen scale: a raga's shrutis, a Carnatic melakarta, or a microtonal system. Incoming MIDI is quantised to that scale.</p>
-  <div class="foot"><span>TANTRI 1.1 · MANUAL</span><span>VST3 · AU · VST2 · STANDALONE · MACOS · WINDOWS</span></div>
+  <div class="foot"><span>TANTRI 1.1 · MANUAL</span><span>CLAP · VST3 · AU · STANDALONE · MACOS · WINDOWS · LINUX</span></div>
 </div>
 
 <!-- 2 contents + quick start -->
@@ -72,7 +72,7 @@ td.k { color: var(--white); font-weight: 700; white-space: nowrap; }
 
   <h2 style="margin-top:8mm">1 · QUICK START</h2><div class="rule"></div>
   <ul>
-    <li>Load <b>Tantri</b> as an instrument (AU, VST3 or VST2), or open <b>Tantri.app</b>. The tanpura starts droning straight away. Click the centre of the tanpura flower to stop or start it.</li>
+    <li>Load <b>Tantri</b> as an instrument (AU or VST3; Tantri Akasha also as CLAP), or open <b>Tantri.app</b>. The tanpura starts droning straight away. Click the centre of the tanpura flower to stop or start it.</li>
     <li>Play from <b>middle C (MIDI 60)</b> upwards. That key is <em>madhya Sa</em>, and every key after it is the next of the twelve swaras, tuned to the raga's shruti.</li>
     <li>The octave <b>36–47</b> plays tabla bols, and the keys <b>below 36</b> strike the sitar's chikari strings. Tabla also answers on <b>MIDI channel 10</b> across its whole range.</li>
     <li>Choose a scale from <b>SCALE</b> in the header: Hindustani ragas and thaats, all 72 Carnatic melakartas, or a microtonal system. Incoming MIDI is quantised to it (<b>MAP</b>: quantize or steps). The shruti star, the taraf strings, the tanpura's first string and the strip all follow it.</li>
@@ -396,7 +396,7 @@ td.k { color: var(--white); font-weight: 700; white-space: nowrap; }
       <p>The middle tile is the space itself, seen by a camera that circles you. You are the white head in the middle (gold nose to the front, pink ears). The gold ring is the horizon, the grey rings and meridians the sphere of directions down to 45° below, the floor below you carries rings a quarter of the field apart. Each source is a star with its trail, a line down to its shadow on the floor (so you can read its height), a faint ray from your head, and its home (the small octagon) joined to where its motion and the modulators have taken it. A translucent halo shows its <b>SIZE</b>; it glows when it sounds. With REFLECT up the room appears as a gold box and every source shows its six reflections as small ghosts on the other side of the walls, floor and ceiling.</p>
       <p><b>Drag the empty space</b> to turn the camera round you and up or down, <b>wheel</b> to zoom, <b>double-click</b> to reset. The tabs choose a view: <b>FREE</b> (yours), <b>TOP</b> (from above, front up), <b>FRONT</b> (from behind you, looking ahead), <b>SIDE</b> (from your right) and <b>MAP</b> (the sphere unrolled flat, as before: round you left to right, height bottom to top). <b>ORBIT</b> turns the camera slowly by itself. <b>Drag a source</b> to move it: it follows the mouse across the sphere from any angle. <b>Shift-drag</b> or <b>wheel</b> over it changes its distance; <b>double-click</b> it for its motion.</p>
       <h3>Output</h3>
-      <p>ACN channel order, SN3D normalisation (AmbiX), 1st to 7th order. As a VST3 or VST2 it offers up to 64 channels and as an AU 3rd order (16); the <b>ORDER</b> knob sets how many are used. Put a decoder or binaural renderer (IEM, SPARTA) after it. On a stereo track and in the desktop app it plays a stereo preview, the first order folded to left and right.</p>
+      <p>ACN channel order, SN3D normalisation (AmbiX), 1st to 7th order. As a VST3 or CLAP it opens with 64 channels (7th order) and as an AU with 16 (3rd order, as far as Logic goes); the <b>ORDER</b> knob starts at 7th and always uses the highest order that fits the channels it is given. Positions and motions are worked out every 16 samples and the gains glide per sample, so even a source swung fast keeps its higher orders clean; the reflections are encoded at the full order too. Put a decoder or binaural renderer (IEM, SPARTA) after it. On a stereo track and in the desktop app it plays a stereo preview, the first order folded to left and right.</p>
     </div>
     <div>
       <h3>Distance</h3>
@@ -444,6 +444,7 @@ td.k { color: var(--white); font-weight: 700; white-space: nowrap; }
         <li><b>REAPER</b>: put the plug-in on a track with 16 (3rd order) or more channels, then a decoder. REAPER offers a VST3 the track's width as plain channels; Tantri Akasha takes it and sends the highest order that fits.</li>
         <li><b>Ableton Live and other stereo hosts</b>: the stereo preview. For true spatial playback use a host with multichannel tracks.</li>
         <li><b>Logic</b>: the AU is 3rd order (16 channels).</li>
+        <li><b>Bitwig, REAPER and other CLAP hosts</b>: the CLAP opens with 64 channels and offers 6th to 1st order and stereo as port configurations, for a host or track that cannot take 64.</li>
       </ul>
       <h3>Automation</h3>
       <p>Every place (direction, height, distance), motion and rate is a host parameter, as are all field settings, so the scene can be automated or driven from a controller.</p>

@@ -2,6 +2,7 @@
 //   --pitch            measure every swara of every raga octave against its just ratio (cents error)
 //   --stress           60 s of random MIDI: no NaN/inf, bounded peak
 //   --cpu              real-time factor with 12 sitar voices + tabla + tanpura
+//   --hires f.wav      (FX runner) energy per order at the defaults on a 64-channel bus, gain-step sidebands at 7th
 //   --wav dir          demo renders (sitar alap in Yaman, tabla teentaal, tanpura, full mix)
 //   --spec in.wav out.png   log-frequency spectrogram
 //   --shot out.png     UI screenshot (after a short performance so the mandalas are lit)
@@ -530,6 +531,77 @@ static int testCpu()
     return 0;
 }
 
+#if TANTRI_SPATIAL && TANTRI_FX
+// --hires file.wav: what the spatial resolution is, as the plug-in opens on a 64-channel track.
+// A 1 kHz tone (the input) orbits fast at ear height. Prints the energy per Ambisonic order with
+// every setting at its default, then (order forced to 7th, the direction swung by a 10 Hz LFO) how
+// much of the 7th-order channel ACN 63 = cos(7 az) lies far from the tone: the steps of the moving gains.
+static int hiresRender (const juce::File& out)
+{
+    auto tone = [] (juce::AudioBuffer<float>& io, int pos)
+    {
+        for (int i = 0; i < io.getNumSamples(); ++i)
+            for (int c = 0; c < 2; ++c) io.setSample (c, i, 0.3f * std::sin (2.0f * juce::MathConstants<float>::pi * 1000.0f * float (pos + i) / float (kFs)));
+    };
+    auto makeDefault = []
+    {
+        auto p = std::make_unique<TantriProcessor>();
+        juce::AudioProcessor::BusesLayout l;
+        l.inputBuses.add (juce::AudioChannelSet::stereo());
+        l.outputBuses.add (juce::AudioChannelSet::ambisonic (7));
+        p->setBusesLayout (l);
+        p->setRateAndBufferSizeDetails (kFs, 512);
+        p->prepareToPlay (kFs, 512);
+        set (*p, "n_on", 0); set (*p, "i_symp", 0); set (*p, "i_level", 1.0f);
+        set (*p, "input_el", 0); set (*p, "input_motion", (float) tantri::field::motion::Orbit);
+        set (*p, "input_rate", 4.0f); set (*p, "mspeed", 4.0f);
+        return p;
+    };
+    {
+        auto p = makeDefault();   // every other setting as the plug-in opens
+        auto b = render (*p, {}, 4.0, 512, tone);
+        std::printf ("defaults on a 64-channel bus: order in use %d\n  energy per order:", p->orderNow.load());
+        for (int o = 0; o <= 7; ++o)
+        {
+            double e = 0;
+            for (int c = o * o; c < (o + 1) * (o + 1); ++c) e += energy (b, c, int (kFs));
+            std::printf (" %d:%.3g", o, e);
+        }
+        std::printf ("\n");
+        juce::WavAudioFormat wav;
+        out.deleteFile();
+        std::unique_ptr<juce::OutputStream> os (out.createOutputStream().release());
+        auto opts = juce::AudioFormatWriterOptions().withSampleRate (kFs).withNumChannels (b.getNumChannels()).withBitsPerSample (24);
+        if (auto w = wav.createWriterFor (os, opts)) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        std::printf ("  wrote %s (%d channels)\n", out.getFullPathName().toRawUTF8(), b.getNumChannels());
+    }
+    {
+        auto p = makeDefault();
+        set (*p, "order", 6.0f); set (*p, "reflect", 0.0f); set (*p, "doppler", 0.0f);
+        // the fastest move there is: modulator 1, a 10 Hz sine, swinging the input's direction half a turn each way
+        set (*p, "input_motion", 0); set (*p, "m1_shape", 0); set (*p, "m1_rate", 10.0f); set (*p, "m1_depth", 1.0f);
+        set (*p, "m1_target", (float) (1 + 3 * tantri::field::mt::PerSource + tantri::field::mt::Dir));
+        auto b = render (*p, {}, 3.0, 512, tone);
+        const int N = 1 << 16;
+        juce::dsp::FFT fft (16);
+        std::vector<float> d ((size_t) N * 2, 0.0f);
+        const float* x = b.getReadPointer (63) + int (kFs * 0.5);
+        const int len = std::min (N, b.getNumSamples() - int (kFs * 0.5));
+        for (int i = 0; i < len; ++i) d[(size_t) i] = x[i] * (0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / (float) len));
+        fft.performFrequencyOnlyForwardTransform (d.data());
+        double in = 0, away = 0;
+        for (int k = 1; k < N / 2; ++k)
+        {
+            const double f = k * kFs / N, e = (double) d[(size_t) k] * d[(size_t) k];
+            if (std::abs (f - 1000.0) < 450.0) in += e; else if (f > 300.0) away += e;
+        }
+        std::printf ("7th order, ACN 63, tone swung by a 10 Hz LFO: sidebands from the gain steps %.1f dB below the tone\n",
+                     10.0 * std::log10 (in / std::max (away, 1e-30)));
+    }
+    return 0;
+}
+#endif
+
 // ---- demos
 static std::vector<Ev> yamanAlap (double t0)
 {
@@ -694,5 +766,8 @@ int main (int argc, char** argv)
     if (int i = a.indexOf ("--wav"); i >= 0 && i + 1 < a.size()) demos (juce::File (a[i + 1]));
     if (int i = a.indexOf ("--spec"); i >= 0 && i + 2 < a.size()) spectrogram (juce::File (a[i + 1]), juce::File (a[i + 2]));
     if (int i = a.indexOf ("--shot"); i >= 0 && i + 1 < a.size()) shot (juce::File (a[i + 1]));
+   #if TANTRI_SPATIAL && TANTRI_FX
+    if (int i = a.indexOf ("--hires"); i >= 0 && i + 1 < a.size()) rc |= hiresRender (juce::File (a[i + 1]));
+   #endif
     return rc;
 }

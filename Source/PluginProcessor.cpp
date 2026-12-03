@@ -1,5 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#if TANTRI_HAS_CLAP
+ #include <clap-juce-extensions/clap-juce-extensions.h>
+#endif
 
 using namespace tantri;
 using APF = juce::AudioParameterFloat;
@@ -26,9 +29,23 @@ juce::StringArray TantriProcessor::scaleNames()
     return s;
 }
 
+// what a host types back into a parameter: the shown text read the way it was written
+// ("50%" is 0.5, "-6.0 dB" a gain, "-inf" silence, "1/5" a fifth, "x2.00", "\xc2\xb1500 c" and units dropped)
+static float parseShown (const juce::String& text)
+{
+    auto t = text.trim();
+    if (t.containsIgnoreCase ("inf")) return 0.0f;
+    t = t.substring (std::max (0, t.indexOfAnyOf ("-0123456789.")));   // (a leading "x" or plus-minus sign, in any encoding)
+    if (t.startsWith ("1/")) return 1.0f / std::max (1.0e-6f, t.substring (2).getFloatValue());
+    const float v = t.getFloatValue();
+    if (t.endsWith ("%")) return v / 100.0f;
+    if (t.endsWithIgnoreCase ("dB")) return juce::Decibels::decibelsToGain (v);
+    return v;
+}
 static juce::AudioParameterFloatAttributes fmt (std::function<juce::String (float)> f)
 {
-    return juce::AudioParameterFloatAttributes().withStringFromValueFunction ([f] (float v, int) { return f (v); });
+    return juce::AudioParameterFloatAttributes().withStringFromValueFunction ([f] (float v, int) { return f (v); })
+                                                .withValueFromStringFunction ([] (const juce::String& t) { return parseShown (t); });
 }
 static juce::String pct (float v) { return juce::String (juce::roundToInt (v * 100)) + "%"; }
 static juce::String db (float v)  { return v <= 0.0005f ? "-inf" : juce::String (juce::Decibels::gainToDecibels (v), 1) + " dB"; }
@@ -148,7 +165,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TantriProcessor::createLayou
             p.push_back (std::make_unique<APC> (juce::ParameterID { id + "_target", 1 }, nm + " target", modTargetNames(), 0));
         }
         p.push_back (std::make_unique<APC> (juce::ParameterID { "order", 1 }, "Ambisonic order",
-                                            juce::StringArray { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th" }, 2));
+                                            juce::StringArray { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th" }, 6));   // 7th: as high as the bus allows
         F ("rolloff", "Distance rolloff", unit, 0.5f, pct);
         F ("air", "Air", unit, 0.5f, pct);
         F ("spread", "Near spread", unit, 0.5f, pct);
@@ -166,19 +183,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout TantriProcessor::createLayou
     return { p.begin(), p.end() };
 }
 
-// A VST2 host takes a plug-in's outputs as they are: where tracks are stereo (Ableton Live and most
-// others) the spatial build is stereo there, or W and Y would be played as left and right (as openfield)
-static bool stereoOnlyVst2Host()
-{
-    static const bool wide = [] {
-        const juce::PluginHostType h;
-        return h.isReaper() || h.isArdour() || h.isJUCEPluginHost() || h.isPluginval();
-    }();
-    return ! wide;
-}
-
-// Tantri: stereo out. Tantri Akasha: Ambisonics out - 3rd order (16 channels) as an Audio Unit, up
-// to 7th (64) elsewhere; the desktop app plays a stereo preview. The FX build takes stereo in.
+// Tantri: stereo out. Tantri Akasha: Ambisonics out - 7th order (64 channels) as VST3 and CLAP,
+// 3rd order (16) as an Audio Unit (the AU hosts' Ambisonics, Logic's, end at 3rd order; any order
+// the host asks for is taken); the desktop app plays a stereo preview. The FX build takes stereo in.
 juce::AudioProcessor::BusesProperties TantriProcessor::buses()
 {
     BusesProperties b;
@@ -187,7 +194,12 @@ juce::AudioProcessor::BusesProperties TantriProcessor::buses()
    #endif
    #if TANTRI_SPATIAL
     const auto t = juce::PluginHostType::getPluginLoadedAs();
-    if (t == wrapperType_Standalone || t == wrapperType_Undefined || (t == wrapperType_VST && stereoOnlyVst2Host()))
+   #if TANTRI_HAS_CLAP
+    const bool clap = clap_juce_extensions::clap_properties::building_clap;   // (a CLAP is "Undefined" to JUCE)
+   #else
+    const bool clap = false;
+   #endif
+    if (! clap && (t == wrapperType_Standalone || t == wrapperType_Undefined))
         return b.withOutput ("Output", juce::AudioChannelSet::stereo(), true);
     return b.withOutput ("Output", juce::AudioChannelSet::ambisonic (t == wrapperType_AudioUnit ? 3 : 7), true);
    #else
@@ -228,10 +240,9 @@ bool TantriProcessor::isBusesLayoutSupported (const BusesLayout& l) const
     const auto in0 = l.getMainInputChannelSet();
     if (wrapperType == wrapperType_VST3 && out.size() >= 4 && out.size() <= ambi::kCh && (in0.isDisabled() || in0 == out)) return true;
     bool ok = out == juce::AudioChannelSet::stereo();
-    if (! (wrapperType == wrapperType_VST && stereoOnlyVst2Host()))
-        for (int o = 1; o <= ambi::kMaxOrder; ++o)
-            ok = ok || out == juce::AudioChannelSet::ambisonic (o)
-                    || (out == juce::AudioChannelSet::discreteChannels (ambi::chFor (o)) && wrapperType != wrapperType_AudioUnit);
+    for (int o = 1; o <= ambi::kMaxOrder; ++o)
+        ok = ok || out == juce::AudioChannelSet::ambisonic (o)
+                || (out == juce::AudioChannelSet::discreteChannels (ambi::chFor (o)) && wrapperType != wrapperType_AudioUnit);
     if (! ok) return false;
    #else
     if (out != juce::AudioChannelSet::stereo()) return false;
@@ -496,7 +507,7 @@ void TantriProcessor::processSpatial (juce::AudioBuffer<float>& buffer, juce::Mi
                      apvts.getRawParameterValue (id + "_rate")->load(), apvts.getRawParameterValue (id + "_depth")->load() };
     }
     const int nTargets = modTargetCount (kSources), gBase = 1 + kSources * mt::PerSource;
-    const int rOrder = std::min (order, 3), rNch = ambi::chFor (rOrder);
+    const int rOrder = order, rNch = ambi::chFor (rOrder);   // the reflections at the full order too (their higher orders softened)
     const float kRefLp = 1.0f - std::exp (-2.0f * tantri::field::kPi * std::fmin (5000.0f, (float) sr * 0.4f) / (float) sr);
     const double kDlySmooth = 1.0 - std::exp (-1.0 / (0.08 * sr));   // the delay glides: that glide is the Doppler shift
 
@@ -599,7 +610,7 @@ void TantriProcessor::processSpatial (juce::AudioBuffer<float>& buffer, juce::Mi
             enc[k].process (dlL.data(), dlR.data(), out, nch, order, m, az, el, d, distanceGain (d, s2) * g * 1.7f, s2, sr, 1.0f,
                             scrL.data(), scrR.data(), size[k]);
 
-            // its first reflections: six image sources, later and softer, at up to 3rd order
+            // its first reflections: six image sources, later and softer
             if (reflect > 0.001f || refDelay[k][0] > 0.0f)
             {
                 Image im[6];

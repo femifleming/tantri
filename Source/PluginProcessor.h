@@ -86,7 +86,8 @@ private:
     static BusesProperties buses();
     void processSpatial (juce::AudioBuffer<float>&, juce::MidiBuffer&);
     void updateMeters();
-    static constexpr int kChunk = 64;
+    static constexpr int kChunk = 16;   // the space moves every 16 samples (0.33 ms), its gains glide per sample between
+    static_assert (kChunk <= 64, "MonoEncoder filters a chunk on the stack");
     void parameterChanged (const juce::String& id, float v) override;
     void handleMidi (const juce::MidiMessage& m);
     void readParams();

@@ -24,3 +24,10 @@ Everything that was asked for while Tantri was being made, in order, as typed (d
 
 13. > make tantri ashaka's spatialixzation page way more in depth, i want a 3d visual that i can move around to see where things are moving in space, and i want more spatialization effects and modulators. i also want to be able to change the rate of the oscillator thats resonating the tanpura. also mke the layouts for both mirror symettircal.
 14. > push to github when youre done.
+
+## 2026-12-03 — high resolution, CLAP, no VST2
+
+15. > 2026-12-03: spatial plug-ins at high resolution (highest Ambisonic order by default + higher-quality processing) and a CLAP build
+16. > 2026-12-03: no VST2 builds any more
+
+(Tantri Akasha and Tantri Akasha FX: 7th order by default, the space moved every 16 samples, reflections at full order with Hermite reads; CLAP builds of both. Tantri, the stereo instrument, stays VST3 + AU + app. Linux builds added.)

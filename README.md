@@ -2,13 +2,15 @@
 
 # tantri
 
-**Sitar, tabla and tanpura**: physically modelled, polyphonic, and tuned in just-intonation shrutis instead of 12-TET. Three plug-ins, for macOS (universal: Apple silicon and Intel) and Windows:
+**Sitar, tabla and tanpura**: physically modelled, polyphonic, and tuned in just-intonation shrutis instead of 12-TET. Three plug-ins, for macOS (universal: Apple silicon and Intel), Windows and Linux:
 
 | | | Formats |
 |---|---|---|
-| **Tantri** | the stereo instrument | VST3 · AU · VST2 · app |
-| **Tantri Akasha** | the instrument in space: sitar, tabla and tanpura as moving Ambisonic sources (1st–7th order) | VST3 · AU · VST2 · app (stereo preview) |
-| **Tantri Akasha FX** | the same as an effect: the input becomes a fourth moving source and rings the sitar's sympathetic strings | VST3 · AU · VST2 |
+| **Tantri** | the stereo instrument | VST3 · AU · app |
+| **Tantri Akasha** | the instrument in space: sitar, tabla and tanpura as moving Ambisonic sources (1st–7th order, 7th by default) | CLAP · VST3 · AU · app (stereo preview) |
+| **Tantri Akasha FX** | the same as an effect: the input becomes a fourth moving source and rings the sitar's sympathetic strings | CLAP · VST3 · AU |
+
+(AU on macOS only. There are no VST2 builds any more.)
 
 Download the latest build for your system from [Releases](../../releases).
 
@@ -36,17 +38,30 @@ The full guide is [`docs/manual/Tantri Manual.pdf`](docs/manual/Tantri%20Manual.
 
 ![Tantri Akasha](docs/manual/img/space.png)
 
-The same space as openfield and the other spatial instruments: an ACN/SN3D (AmbiX) encoder up to 7th order, openfield's distance model (rolloff, air, near spread, blur, near radius), scene turn and tilt, and twelve motions per source: orbit, swing, rise, drift, spiral, figure 8, arc, approach, hop, flutter, **boids** (one flock of every source on it) and **Lorenz** (each source its own stretch of the attractor). The space page is a **3D view** you can turn round with the mouse (free, top, front, side and the unrolled map; auto-orbit), with trails, floor shadows, the room and each source's reflections drawn in it; drag a source to move it from any angle. **Spatial effects**: Doppler (each source delayed by its distance, gliding as it moves), first reflections (six image sources per source from a room sized by ROOM), near-field bass, a height cue, scene spin, and a size per source. **Four modulators** (sine, triangle, ramps, square, S&H, smooth random, Lorenz; 0.01–10 Hz) can move any source's direction, height, distance or size, or the field's turn, tilt, air, spread, blur, rolloff, Doppler, reflections, motion speed or the tanpura's bow rate. VST3/VST2 offer up to 64 channels, AU 3rd order; stereo tracks and the app get a first-order stereo preview. A look-ahead limiter on all channels with one shared gain keeps every channel under −1 dBFS.
+The same space as openfield and the other spatial instruments: an ACN/SN3D (AmbiX) encoder up to 7th order, openfield's distance model (rolloff, air, near spread, blur, near radius), scene turn and tilt, and twelve motions per source: orbit, swing, rise, drift, spiral, figure 8, arc, approach, hop, flutter, **boids** (one flock of every source on it) and **Lorenz** (each source its own stretch of the attractor). The space page is a **3D view** you can turn round with the mouse (free, top, front, side and the unrolled map; auto-orbit), with trails, floor shadows, the room and each source's reflections drawn in it; drag a source to move it from any angle. **Spatial effects**: Doppler (each source delayed by its distance, gliding as it moves), first reflections (six image sources per source from a room sized by ROOM), near-field bass, a height cue, scene spin, and a size per source. **Four modulators** (sine, triangle, ramps, square, S&H, smooth random, Lorenz; 0.01–10 Hz) can move any source's direction, height, distance or size, or the field's turn, tilt, air, spread, blur, rolloff, Doppler, reflections, motion speed or the tanpura's bow rate. A look-ahead limiter on all channels with one shared gain keeps every channel under −1 dBFS.
+
+### High resolution
+
+The space is rendered at the highest resolution the host allows:
+
+- **Order.** The ORDER setting starts at **7th** (64 channels) and always sends the highest order that fits the channels the track gives it, so it falls back by itself: VST3 and CLAP open with a 64-channel Ambisonic output; a CLAP host can also pick 6th to 1st order or stereo from the plug-in's port configurations; an Audio Unit opens at 3rd order (16 channels), as far as Logic's Ambisonics go, and takes any order a host asks for; REAPER's plain-channel VST3 tracks get up to 3rd order (they keep only 19 channels in order); stereo tracks and the app get a first-order stereo preview.
+- **Motion.** Positions, motions and modulators are worked out every 16 samples (0.33 ms) and the gains glide per sample between: a source swung by the fastest modulator (10 Hz, half a turn each way) keeps its 7th-order channels clean (gain-step sidebands 46 dB below the sound, against 21 dB when the space moved every 64 samples; `TantriAkashaFXTest --hires`).
+- **Reflections** at the full order (they were held to 3rd), read from the delay line with 4-point Hermite interpolation like the direct sound (they were read linearly).
+- The strings run 2× oversampled, as before. Orders 0–3 sound exactly as they did; 4th–7th now carry the sharper image.
+
+Cost, one core of an Apple M-series Mac, 12 sitar voices + tabla + tanpura with every source moving (`--cpu`): 10.0 % → 9.6 % at 3rd order, 11.4 % → 13.5 % at 7th.
 
 ## Build
 
 ```sh
-git submodule update --init          # JUCE
+git submodule update --init --recursive   # JUCE and clap-juce-extensions
 cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DTANTRI_COPY_AFTER_BUILD=ON
-cmake --build build-release --target Tantri_All TantriAkasha_All TantriAkashaFX_All
+cmake --build build-release --target Tantri_All TantriAkasha_All TantriAkashaFX_All TantriAkasha_CLAP TantriAkashaFX_CLAP
 ```
 
-`TANTRI_COPY_AFTER_BUILD` installs into `~/Library/Audio/Plug-Ins/{Components,VST3,VST}`. The apps are in `build-release/<Target>_artefacts/Release/Standalone/`. On Windows: `cmake -B build -A x64` then `cmake --build build --config Release --target Tantri_All TantriAkasha_All TantriAkashaFX_All`. GitHub Actions builds and tests macOS and Windows on every push; a `v*` tag makes a release. VST2 uses the FST headers in `third_party/vst2-fst`; turn it off with `-DTANTRI_BUILD_VST2=OFF`.
+`TANTRI_COPY_AFTER_BUILD` installs into `~/Library/Audio/Plug-Ins/{Components,VST3,CLAP}`. The apps are in `build-release/<Target>_artefacts/Release/Standalone/`, the CLAPs in `.../Release/CLAP/`. On Windows: `cmake -B build -A x64` then `cmake --build build --config Release --target Tantri_All TantriAkasha_All TantriAkashaFX_All TantriAkasha_CLAP TantriAkashaFX_CLAP`. On Linux (ALSA, JACK, X11 and FreeType headers): `cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release` and the same targets. GitHub Actions builds and tests macOS, Windows and Linux on every push; a `v*` tag makes a release.
+
+**CLAP** comes from [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions) (JUCE 9 has no CLAP of its own), pinned as a submodule in `third_party/`. Its wrapper only knows mono and stereo ports, so `cmake/ClapAmbisonic.cmake` compiles a copy patched at configure time: Ambisonic ports (CLAP_PORT_AMBISONIC and the `clap.ambisonic` extension, ACN/SN3D), audio-ports configs from 7th order down to stereo, in-place pairs only for ports of the same width, and a parameter rescan after a state load. `-DTANTRI_BUILD_CLAP=OFF` leaves CLAP out. Checked with clap-validator 0.4.1 (no failures) and pluginval (VST3, AU) at strictness 5.
 
 ## Tests and renders
 

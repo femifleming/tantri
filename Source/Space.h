@@ -370,12 +370,12 @@ struct DelayLine
         const double pos = (double) (w - 1) - dl;
         a = herm (l, mask, pos); b = herm (r, mask, pos);
     }
+    // the reflections' read, mono: 4-point Hermite as the direct sound (a moving tap read linearly
+    // dulls and roughens its highs)
     float readMono (double dl) const
     {
         const double pos = (double) (w - 1) - dl;
-        const int i = (int) std::floor (pos); const float f = (float) (pos - i);
-        const float a = l[(size_t) (i & mask)] + r[(size_t) (i & mask)], b = l[(size_t) ((i + 1) & mask)] + r[(size_t) ((i + 1) & mask)];
-        return 0.5f * (a + (b - a) * f);
+        return 0.5f * (herm (l, mask, pos) + herm (r, mask, pos));
     }
 };
 
@@ -417,18 +417,19 @@ struct MonoEncoder
     void process (const float* in, float* const* out, int nch, int order, int n, float az, float el, float gain, float orderW, float kLp)
     {
         const auto y = ambi::sh (az, el, order);
+        float z[64];   // the wall-softened sound, filtered once for every channel (n <= 64)
+        for (int i = 0; i < n; ++i) { lp += (in[i] - lp) * kLp; z[i] = lp; }
         float wl = 1.0f; int lNow = 0;
         for (int ch = 0; ch < nch; ++ch)
         {
             const int l = ambi::orderOf (ch);
             if (l != lNow) { wl *= orderW; lNow = l; }
             const float t = gain * wl * y[(size_t) ch], c0 = c[(size_t) ch], dc = (t - c0) / (float) n;
-            float g = c0, z = lp;
+            float g = c0;
             float* o = out[ch];
-            for (int i = 0; i < n; ++i) { z += (in[i] - z) * kLp; g += dc; o[i] += z * g; }
+            for (int i = 0; i < n; ++i) { g += dc; o[i] += z[i] * g; }
             c[(size_t) ch] = t;
         }
-        for (int i = 0; i < n; ++i) lp += (in[i] - lp) * kLp;
         for (int ch = nch; ch < ambi::kCh; ++ch) c[(size_t) ch] = 0;
     }
 };
